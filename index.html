@@ -1,0 +1,674 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Organizador do Mapa Cirúrgico</title>
+<meta name="claude:search" content="Ferramenta para organizar a exportação de texto de um relatório de cirurgias do dia. A pessoa arrasta o arquivo .TXT e a página junta as linhas repetidas em uma linha por paciente, com data, hora, paciente, convênio, médico e procedimento. Depois é só copiar a tabela e colar numa planilha. Também conhecida como conversor de relatório, limpador de exportação, mapa cirúrgico.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Layout: barra da marca, cabeçalho azul com o banner do NIR em fade, depois a área de trabalho. */
+:root{
+  --bg:#f1f4f9; --surface:#ffffff; --ink:#14233b; --muted:#5b6b84; --line:#d9e1ee;
+  --accent:#2b569a; --accent-ink:#ffffff; --accent-soft:#e6edf8; --teal:#278baf;
+  --ok:#17784a; --ok-soft:#e1f3ea; --warn:#9a5b00; --warn-soft:#fdf0d6;
+  --font:'IBM Plex Sans',system-ui,-apple-system,'Segoe UI',sans-serif;
+  --mono:'IBM Plex Mono',ui-monospace,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0d1626; --surface:#141f33; --ink:#e6edf8; --muted:#9fb0cb; --line:#26344f;
+    --accent:#7ea3e6; --accent-ink:#0a1730; --accent-soft:#1a2a47; --teal:#4cb6d6;
+    --ok:#5fd09a; --ok-soft:#173a2a; --warn:#f0b955; --warn-soft:#3a2d10; color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0d1626; --surface:#141f33; --ink:#e6edf8; --muted:#9fb0cb; --line:#26344f;
+  --accent:#7ea3e6; --accent-ink:#0a1730; --accent-soft:#1a2a47; --teal:#4cb6d6;
+  --ok:#5fd09a; --ok-soft:#173a2a; --warn:#f0b955; --warn-soft:#3a2d10; color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.5 var(--font);-webkit-text-size-adjust:100%}
+h1,h2{text-wrap:balance;margin:0}
+button,select,input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.appbar{background:#ffffff;color:#14233b;border-bottom:1px solid #d9e1ee}
+.appbar-in{max-width:1240px;margin:0 auto;padding:8px 20px;display:flex;align-items:center;gap:16px}
+.brand-logo{height:48px;width:auto;display:block}
+.brand-sep{width:1px;height:34px;background:#d9e1ee}
+.brand-text{display:flex;flex-direction:column;line-height:1.2}
+.brand-text b{font-size:17px;font-weight:600;letter-spacing:.06em;color:#2b569a}
+.brand-text span{font-size:13px;color:#5b6b84}
+.hero{position:relative;overflow:hidden;background:linear-gradient(100deg,#2b569a 0%,#2b569a 55%,#2a6fa3 100%);color:#fff}
+.hero-img{position:absolute;right:0;top:-12%;height:124%;width:auto;aspect-ratio:1/1;pointer-events:none;
+  -webkit-mask-image:linear-gradient(to right,transparent 0,#000 42%);mask-image:linear-gradient(to right,transparent 0,#000 42%)}
+.hero-in{position:relative;max-width:1240px;margin:0 auto;padding:40px 20px 42px;min-height:190px;display:flex;flex-direction:column;justify-content:center;gap:6px}
+.hero h1{font-size:28px;font-weight:600;letter-spacing:-.01em;color:#fff}
+.hero p{margin:0;max-width:58ch;color:rgba(255,255,255,.88)}
+@media (max-width:760px){.hero-img{opacity:.3;right:-90px}.hero h1{font-size:24px}}
+.wrap{max-width:1240px;margin:0 auto;padding:24px 20px 28px;display:flex;flex-direction:column;gap:20px}
+.foot{max-width:1240px;margin:0 auto;padding:0 20px 36px;color:var(--muted);font-size:13px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:18px}
+.drop{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;padding:28px 18px;border:2px dashed var(--line);border-radius:10px;cursor:pointer;background:var(--surface);transition:border-color .15s,background .15s}
+.drop:hover,.drop.over{border-color:var(--accent);background:var(--accent-soft)}
+.drop strong{font-size:17px;font-weight:600}
+.drop span{color:var(--muted)}
+.drop input{position:absolute;opacity:0;width:1px;height:1px}
+.drop:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+.privacy{margin:10px 2px 0;color:var(--muted);font-size:13px}
+.link{background:none;border:0;padding:0;color:var(--accent);text-decoration:underline;cursor:pointer}
+</style>
+<header class="appbar">
+  <div class="appbar-in">
+    <img class="brand-logo" src="assets/logo-bom-samaritano.png" alt="Hospital Bom Samaritano" width="84" height="48">
+    <span class="brand-sep" aria-hidden="true"></span>
+    <div class="brand-text"><b>NIR</b><span>Núcleo Interno de Regulação</span></div>
+  </div>
+</header>
+<section class="hero" aria-label="Apresentação">
+  <img class="hero-img" src="assets/banner-nir.jpg" alt="" width="640" height="640">
+  <div class="hero-in">
+    <h1>Organizador do Mapa Cirúrgico</h1>
+    <p>Envie o arquivo exportado do MV 2000 e receba o mapa cirúrgico montado, com os blocos HBSM e Blue Tower, pronto para colar no Google Sheets.</p>
+  </div>
+</section>
+<main class="wrap">
+
+  <section aria-label="Enviar arquivo">
+    <label class="drop" id="drop" for="file">
+      <strong>Arraste o arquivo .TXT aqui</strong>
+      <span>ou clique para escolher (FSC01.TXT, FSC02.TXT...)</span>
+      <input type="file" id="file" accept=".txt,.TXT,.csv,text/plain">
+    </label>
+    <p class="privacy">O arquivo é lido no seu navegador e não é enviado para nenhum servidor. <button class="link" id="exemplo" type="button">Testar com um exemplo fictício</button></p>
+  </section>
+
+  <section id="vazio" class="card" aria-label="Como funciona">
+    <style>
+      .how{display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:start}
+      .how>div{min-width:0}
+      .how h2{font-size:13px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:8px}
+      .how pre{margin:0;font:12px/1.55 var(--mono);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:12px;overflow-x:auto;white-space:pre;color:var(--ink)}
+      .how .dim{color:var(--muted)}
+      .how table{width:100%;border-collapse:collapse;font-size:13px}
+      .how th,.how td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+      .how th{color:var(--muted);font-weight:500}
+      .how .tw{overflow-x:auto;border:1px solid var(--line);border-radius:8px}
+      @media (max-width:760px){.how{grid-template-columns:1fr}}
+    </style>
+    <div class="how">
+      <div>
+        <h2>Como o sistema exporta (exemplo fictício)</h2>
+<pre><span class="dim">Centro Cirúrgico :;5;CENTRO EXEMPLO;Data / Hora;...;Visto;</span>10/12/2026;07:30;100001;PACIENTE UM;...;MATERIAL EXEMPLO;HUMANA SAUDE;HERNIORRAFIA;Observação :<span class="dim">;Total...</span>
+<span class="dim">Centro Cirúrgico :;5;CENTRO EXEMPLO;Data / Hora;...;Visto;</span>HUMANA SAUDE;HERNIORRAFIA<span class="dim">;Total...</span>
+<span class="dim">Centro Cirúrgico :;5;CENTRO EXEMPLO;Data / Hora;...;Visto;</span>10/12/2026;09:00;100002;PACIENTE DOIS;...;;UNIMED...;ARTROSCOPIA;...;Observação :
+<span class="dim">Centro Cirúrgico :;5;CENTRO EXEMPLO;Data / Hora;...;Visto;</span>UNIMED...;RECONSTRUCAO<span class="dim">;Total...</span></pre>
+      </div>
+      <div>
+        <h2>Como fica</h2>
+        <div class="tw"><table>
+          <thead><tr><th>Data</th><th>Hora</th><th>Paciente</th><th>Convênio</th><th>Procedimento</th><th>Observação</th></tr></thead>
+          <tbody>
+            <tr><td>10/12/2026</td><td>07:30</td><td>PACIENTE UM</td><td>HUMANA</td><td>HERNIORRAFIA</td><td>MATERIAL EXEMPLO</td></tr>
+            <tr><td>10/12/2026</td><td>09:00</td><td>PACIENTE DOIS</td><td>UNIMED</td><td>ARTROSCOPIA</td><td></td></tr>
+          </tbody></table></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="resultado" hidden aria-label="Resultado">
+    <style>
+      .stack{display:flex;flex-direction:column;gap:14px}
+      .status{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}
+      .pill{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;font-size:13px;font-weight:500}
+      .pill.ok{background:var(--ok-soft);color:var(--ok)}
+      .pill.warn{background:var(--warn-soft);color:var(--warn)}
+      .pill.info{background:var(--accent-soft);color:var(--accent)}
+      .meta{color:var(--muted);font-size:14px}
+      .avisos{margin:0;padding:10px 14px 10px 30px;background:var(--warn-soft);color:var(--warn);border-radius:8px;font-size:14px}
+      .controls{display:flex;flex-wrap:wrap;gap:14px 26px;align-items:flex-end}
+      .group{display:flex;flex-direction:column;gap:6px}
+      .group>b{font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+      .checks{display:flex;flex-wrap:wrap;gap:6px 16px}
+      .checks label{display:inline-flex;gap:6px;align-items:center;cursor:pointer}
+      .checks input{accent-color:var(--accent);width:16px;height:16px}
+      .sel{border:1px solid var(--line);background:var(--surface);border-radius:6px;padding:5px 8px;max-width:100%}
+      .bar{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+      .btn{background:var(--accent);color:var(--accent-ink);border:0;border-radius:8px;padding:10px 18px;font-weight:600;cursor:pointer}
+      .btn:hover{filter:brightness(1.08)}
+      .btn:disabled{opacity:.5;cursor:not-allowed}
+      .feedback{font-size:14px;color:var(--ok);font-weight:500}
+      .manual{width:100%;min-height:110px;font:12px/1.4 var(--mono);border:1px solid var(--line);border-radius:8px;background:var(--surface);padding:10px}
+      .tablewrap{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+      table.mapa{border-collapse:collapse;width:100%;font-size:13px}
+      table.mapa th{position:sticky;top:0;background:var(--accent);color:var(--accent-ink);font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;padding:9px 10px;text-align:left;white-space:nowrap}
+      table.mapa th.fill{background:var(--accent-soft);color:var(--muted);white-space:normal;max-width:92px;line-height:1.25}
+      table.mapa td.nw{white-space:nowrap}
+      table.mapa td{padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+      table.mapa tr:last-child td{border-bottom:0}
+      td.num{font-family:var(--mono);font-variant-numeric:tabular-nums;white-space:nowrap}
+      td.centro{color:var(--muted);font-size:12px;white-space:nowrap}
+      td.fill{background:repeating-linear-gradient(45deg,transparent 0 6px,var(--accent-soft) 6px 7px)}
+      td.proc{min-width:340px}
+      td.obs{min-width:320px;max-width:520px;font-size:12.5px}
+      .nproc{display:inline-block;margin-bottom:4px;padding:1px 8px;border-radius:999px;background:var(--accent-soft);color:var(--accent);font-size:12px;font-weight:500}
+      td.proc .sel{width:100%;font-size:13px}
+      .hint{color:var(--muted);font-size:13px;margin:0}
+      .seg{display:inline-flex;border:1px solid var(--line);border-radius:9px;overflow:hidden;background:var(--surface);align-self:flex-start}
+      .segbtn{border:0;background:transparent;padding:9px 18px;font-weight:500;cursor:pointer;color:var(--muted)}
+      .segbtn[aria-selected="true"]{background:var(--accent);color:var(--accent-ink);font-weight:600}
+      .mapawrap{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:#ffffff}
+      .multi summary{cursor:pointer;font-weight:600}
+      .multi .lista{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:10px 18px;margin-top:12px}
+      .multi .item{display:flex;flex-direction:column;gap:4px;min-width:0}
+      .multi .item span{font-size:13px;color:var(--muted)}
+      .multi .item .sel{width:100%}
+    </style>
+    <div class="stack">
+      <div class="status" id="status"></div>
+      <ul class="avisos" id="avisos" hidden></ul>
+      <div class="seg" role="tablist" aria-label="Formato de saída">
+        <button type="button" class="segbtn" id="tabMapa" role="tab" aria-selected="true">Mapa completo</button>
+        <button type="button" class="segbtn" id="tabLinhas" role="tab" aria-selected="false">Linhas avulsas</button>
+      </div>
+      <div id="painelMapa" class="stack">
+        <div class="card stack">
+          <div class="controls">
+            <div class="group"><b>Data nos títulos</b><input class="sel" type="date" id="dataTitulo" aria-label="Data nos títulos do mapa"></div>
+            <div class="group"><b>Opções</b><div class="checks">
+              <label><input type="checkbox" id="curtoM" checked> Convênio abreviado (HUMANA, UNIMED, SUS)</label>
+              <label><input type="checkbox" id="hdAm" checked> Linhas do HD em amarelo</label>
+            </div></div>
+          </div>
+          <div class="group"><b>Blue Tower: procedimentos sempre externos</b>
+            <textarea class="manual" id="regrasExt" rows="3" aria-label="Palavras-chave dos procedimentos externos" spellcheck="false"></textarea>
+            <p class="hint">Uma regra por linha. Todas as palavras da linha precisam aparecer no procedimento (tolera erro de digitação). A linha fica azul e recebe EXTERNO na internação e no plano.</p>
+          </div>
+          <div class="bar">
+            <button class="btn" id="copiarM" type="button">Copiar mapa</button>
+            <span class="feedback" id="feedbackM" role="status"></span>
+          </div>
+          <textarea class="manual" id="manualM" readonly hidden aria-label="Texto para copiar manualmente"></textarea>
+          <p class="hint">Abra uma planilha em branco, clique na célula A1 e cole (Ctrl+V). Vêm os dois blocos com título, cabeçalho e cores: HBSM e HD primeiro, com a contagem (QTD) seguida, e depois a Blue Tower, com a contagem recomeçando em 1. Horário da internação, plano e leito saem vazios para você preencher.</p>
+        </div>
+        <details class="card multi" id="multi" hidden>
+          <summary id="multiTitulo">Pacientes com mais de uma cirurgia</summary>
+          <div class="lista" id="multiLista"></div>
+        </details>
+        <div class="mapawrap"><table id="mapaTab"></table></div>
+      </div>
+      <div id="painelLinhas" class="stack" hidden>
+      <div class="card stack">
+        <div class="controls">
+          <div class="group"><b>Centros cirúrgicos</b><div class="checks" id="centros"></div></div>
+          <div class="group"><b>Ordem</b>
+            <select class="sel" id="ordem" aria-label="Ordem das linhas">
+              <option value="arquivo">Mesma ordem do relatório</option>
+              <option value="hora">Por horário, em cada centro</option>
+              <option value="nome">Por nome do paciente, em cada centro</option>
+            </select>
+          </div>
+          <div class="group"><b>Opções</b><div class="checks">
+            <label><input type="checkbox" id="curto" checked> Convênio abreviado (HUMANA, UNIMED)</label>
+            <label><input type="checkbox" id="cab"> Incluir cabeçalho</label>
+          </div></div>
+        </div>
+        <div class="bar">
+          <button class="btn" id="copiar" type="button">Copiar para o Sheets</button>
+          <span class="feedback" id="feedback" role="status"></span>
+        </div>
+        <textarea class="manual" id="manual" readonly hidden aria-label="Texto para copiar manualmente"></textarea>
+        <p class="hint">Cole na primeira célula da linha vazia da planilha. As colunas Horário da internação, Plano e Leito reservado saem vazias, porque o relatório não traz essas informações. A Observação vem do relatório e entra na última coluna. Para conferir com o relatório impresso, deixe "Mesma ordem do relatório" e use a coluna Nº. Quando um paciente tem várias cirurgias, a primeira da lista vem escolhida; troque na própria linha se preferir outra.</p>
+      </div>
+      <div class="tablewrap"><table class="mapa" id="tabela"></table></div>
+      </div>
+    </div>
+  </section>
+</main>
+<footer class="foot">Núcleo Interno de Regulação · Hospital Bom Samaritano · Uso interno. Os arquivos são lidos no próprio navegador.</footer>
+
+<script>
+/* Núcleo: lê a exportação em bandas do MV 2000 e devolve 1 registro por paciente. */
+var DATE_RE = /^\d{2}\/\d{2}\/\d{4}$/;
+var OBS_RE = /^Observa[cç][aã]o\s*:?$/i;
+var CONV_CURTO = { 'HUMANA SAUDE': 'HUMANA', 'UNIMED REGIONAL MARINGA': 'UNIMED', 'SUS - ESPECIALISTAS': 'SUS' };
+
+function parseExport(text) {
+  var rows = [], avisos = [], centros = {}, cur = null, ordemCentros = [];
+  var fisicas = text.split(/\r\n|\n|\r/), linhas = [];
+  for (var q = 0; q < fisicas.length; q++) {        // um registro começa em "Centro Cirúrgico :"; o resto é continuação do texto
+    var fl = fisicas[q].trim();
+    if (!fl) continue;
+    if (/^Centro Cirúrgico\s*:/.test(fl) || !linhas.length) linhas.push(fisicas[q]);
+    else linhas[linhas.length - 1] += ' ' + fl;
+  }
+  for (var n = 0; n < linhas.length; n++) {
+    var raw = linhas[n];
+    if (!raw.trim()) continue;
+    var f = raw.split(';');
+    var iv = f.indexOf('Visto');
+    var it = f.indexOf('Total de Cirurgias do Centro Cirúrgico:');
+    if (iv < 0 || it < 0) { avisos.push('Linha ' + (n + 1) + ': formato não reconhecido, ignorada.'); continue; }
+    var cid = f[1].trim(), cnome = f[2].trim();
+    var totC = parseInt(f[it + 1], 10), totD = parseInt(f[it + 3], 10);
+    if (!centros[cid]) { centros[cid] = { id: cid, nome: cnome, totalCentro: isNaN(totC) ? null : totC, totalDia: isNaN(totD) ? null : totD }; ordemCentros.push(cid); }
+    var bruto = f.slice(iv + 1, it);
+    var body = bruto.map(function (x) { return x.trim(); });
+    if (body.length && DATE_RE.test(body[0])) {            // linha principal: dados do paciente
+      // Formato novo: campo de observação logo após o médico e rótulo "Observação :" no fim.
+      var temRotulo = OBS_RE.test(body[body.length - 1]);
+      var rest = temRotulo ? body.slice(6, body.length - 1) : body.slice(6);
+      var pares = [];
+      if (!temRotulo) {
+        if (rest.length % 2) { avisos.push('Linha ' + (n + 1) + ': convênio e cirurgia desalinhados.'); rest.push(''); }
+        for (var i = 0; i < rest.length; i += 2) pares.push({ conv: rest[i], cir: rest[i + 1] });
+      }
+      cur = { centro: cid, centroNome: cnome, data: body[0], hora: body[1], aviso: body[2], paciente: body[3],
+              sala: body[4], medico: body[5], procs: pares, cont: [], linha: n + 1, sel: 0,
+              temObs: temRotulo, obs: '', _inner: temRotulo ? rest : null, pacBruto: bruto[3], seq: rows.length + 1 };
+      rows.push(cur);
+    } else {                                               // continuação: repete as cirurgias já listadas
+      if (!cur) { avisos.push('Linha ' + (n + 1) + ': continuação sem paciente antes dela.'); continue; }
+      if (body.length >= 2) cur.cont.push({ conv: body[0], cir: body[1] });
+    }
+  }
+  rows.forEach(function (r) {            // separa observação e cirurgias usando a contagem das linhas de continuação
+    if (!r._inner) return;
+    var inner = r._inner, N = r.cont.length, k = inner.length - 2 * N, i;
+    if (N > 0 && k >= 0) {
+      r.obs = inner.slice(0, k).join(';').trim();
+      for (i = k; i < inner.length; i += 2) r.procs.push({ conv: inner[i], cir: inner[i + 1] });
+    } else {
+      r.obs = (inner[0] || '').trim();
+      for (i = 1; i + 1 < inner.length; i += 2) r.procs.push({ conv: inner[i], cir: inner[i + 1] });
+      avisos.push('Aviso ' + r.aviso + ' (' + r.paciente + '): não consegui separar a observação das cirurgias. Conferir.');
+    }
+    delete r._inner;
+  });
+  rows.forEach(function (r) {
+    var a = r.procs.map(function (p) { return p.conv + '|' + p.cir; }).sort().join('#');
+    var b = r.cont.map(function (p) { return p.conv + '|' + p.cir; }).sort().join('#');
+    if (a !== b) {
+      avisos.push('Aviso ' + r.aviso + ' (' + r.paciente + '): as cirurgias da linha principal diferem das linhas seguintes. Conferir.');
+      if (r.cont.length > r.procs.length) r.procs = r.cont.slice().reverse();
+    }
+  });
+  var totalDia = null;
+  ordemCentros.forEach(function (cid) {
+    var c = centros[cid];
+    c.qtd = rows.filter(function (r) { return r.centro === cid; }).length;
+    if (c.totalCentro !== null && c.qtd !== c.totalCentro)
+      avisos.push('Centro ' + c.nome + ': o relatório informa ' + c.totalCentro + ' cirurgias e foram lidos ' + c.qtd + ' pacientes.');
+    if (c.totalDia !== null) totalDia = c.totalDia;
+  });
+  if (totalDia !== null && totalDia !== rows.length)
+    avisos.push('O relatório informa ' + totalDia + ' cirurgias no dia e foram lidos ' + rows.length + ' pacientes.');
+  return { rows: rows, centros: ordemCentros.map(function (c) { return centros[c]; }), avisos: avisos, totalDia: totalDia };
+}
+
+function textoProc(r) {            // procedimento escolhido na linha
+  if (r.sel === 'todos') return r.procs.map(function (p) { return p.cir; }).join(' + ');
+  var p = r.procs[r.sel] || r.procs[0] || { cir: '' };
+  return p.cir;
+}
+function textoConv(r, curto) {
+  var p = r.sel === 'todos' ? (r.procs[0] || { conv: '' }) : (r.procs[r.sel] || r.procs[0] || { conv: '' });
+  return curto && CONV_CURTO[p.conv] ? CONV_CURTO[p.conv] : p.conv;
+}
+function linhaSheets(r, curto) {   // ordem das colunas da planilha do NIR
+  return [r.data, '', r.hora, r.paciente, textoConv(r, curto), '', r.medico, textoProc(r), '', r.obs || ''];
+}
+function ordenar(rows, modo) {     // sempre agrupado por centro (na ordem em que aparecem no relatório)
+  var ordemCentro = {}, nc = 0;
+  rows.forEach(function (r) { if (!(r.centro in ordemCentro)) ordemCentro[r.centro] = nc++; });
+  var idx = rows.map(function (r, i) { return [r, i]; });
+  idx.sort(function (a, b) {
+    var ca = ordemCentro[a[0].centro], cb = ordemCentro[b[0].centro];
+    if (ca !== cb) return ca - cb;
+    if (modo === 'hora' && a[0].hora !== b[0].hora) return a[0].hora < b[0].hora ? -1 : 1;
+    if (modo === 'nome' && a[0].pacBruto !== b[0].pacBruto) return a[0].pacBruto < b[0].pacBruto ? -1 : 1;
+    return a[1] - b[1];
+  });
+  return idx.map(function (x) { return x[0]; });
+}
+function detectarOrdem(rows) {     // como o relatório está ordenado dentro de cada centro
+  var porHora = true, porNome = true;
+  rows.forEach(function (r, i) {
+    var p = rows[i - 1];
+    if (!p || p.centro !== r.centro) return;
+    if (p.hora > r.hora) porHora = false;
+    if (p.pacBruto > r.pacBruto) porNome = false;
+  });
+  return porHora ? 'horário' : (porNome ? 'nome do paciente' : 'outra ordem');
+}
+function paraTSV(rows, curto, cabecalho) {
+  var out = [];
+  if (cabecalho) out.push(['DATA DO PROCEDIMENTO', 'HORÁRIO DA INTERNAÇÃO', 'HORÁRIO DO PROCEDIMENTO', 'PACIENTE', 'CONVÊNIO', 'PLANO', 'MÉDICO', 'PROCEDIMENTO', 'LEITO RESERVADO', 'OBSERVAÇÃO'].join('\t'));
+  rows.forEach(function (r) { out.push(linhaSheets(r, curto).map(function (c) { return String(c).replace(/[\t\r\n]+/g, ' '); }).join('\t')); });
+  return out.join('\n');
+}
+
+/* ---- Mapa completo: bloco 1 = HBSM + HD, bloco 2 = Blue Tower; QTD recomeça em 1 em cada bloco ---- */
+var CAB_MAPA = ['QTD', 'DATA DO PROCEDIMENTO', 'HORÁRIO DA INTERNAÇÃO', 'HORÁRIO DO PROCEDIMENTO', 'PACIENTE', 'CONVÊNIO', 'PLANO', 'MÉDICO', 'PROCEDIMENTO', 'LEITO RESERVADO', 'OBSERVAÇÕES'];
+function blocoDoCentro(nome) {
+  if (/BLUE\s*TOWER/i.test(nome)) return 'BT';
+  if (/(^|\s)HD(\s|$)/i.test(nome)) return 'HD';
+  return 'HBSM';
+}
+
+/* ---- Procedimentos sempre externos (Blue Tower): palavras-chave com tolerância a erro de digitação ---- */
+var REGRAS_EXTERNO = ['RETROBULAR', 'PTERIGIO', 'IMPLANTE SECUNDARIO LENTE'];   // cada linha: todas as palavras precisam aparecer
+function normalizar(s) {
+  return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim();
+}
+function distancia(a, b) {            // Damerau-Levenshtein: letras trocadas de lugar contam como 1 erro
+  var d = [], i, j;
+  for (i = 0; i <= a.length; i++) { d[i] = [i]; }
+  for (j = 1; j <= b.length; j++) d[0][j] = j;
+  for (i = 1; i <= a.length; i++) for (j = 1; j <= b.length; j++) {
+    var custo = a[i - 1] === b[j - 1] ? 0 : 1;
+    d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + custo);
+    if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+  }
+  return d[a.length][b.length];
+}
+function palavraCasa(palavra, chave) {
+  var tol = chave.length >= 9 ? 2 : (chave.length >= 6 ? 1 : 0);
+  if (Math.abs(palavra.length - chave.length) > tol) return false;
+  return distancia(palavra, chave) <= tol;
+}
+function procExterno(texto, regras) {
+  var pal = normalizar(texto).split(' ').filter(Boolean);
+  return (regras || REGRAS_EXTERNO).some(function (regra) {
+    var chaves = normalizar(regra).split(' ').filter(Boolean);
+    return chaves.length > 0 && chaves.every(function (k) { return pal.some(function (p) { return palavraCasa(p, k); }); });
+  });
+}
+function montarMapa(rows, dataTitulo, curto, regras) {
+  var hbsm = [], hd = [], bt = [];
+  rows.forEach(function (r) { var b = blocoDoCentro(r.centroNome); (b === 'BT' ? bt : (b === 'HD' ? hd : hbsm)).push(r); });
+  var bloco1 = ordenar(hbsm, 'hora').concat(ordenar(hd, 'hora')), bloco2 = ordenar(bt, 'hora');
+  function monta(titulo, lista) {
+    return { titulo: titulo, linhas: lista.map(function (r, i) {
+      var proc = textoProc(r), ext = blocoDoCentro(r.centroNome) === 'BT' && procExterno(proc, regras);
+      return { hd: blocoDoCentro(r.centroNome) === 'HD', ext: !!ext,
+               cells: [String(i + 1), r.data, ext ? 'EXTERNO' : '', r.hora, r.paciente, textoConv(r, curto), ext ? 'EXTERNO' : '', r.medico, proc, '', r.obs || ''] };
+    }) };
+  }
+  var out = [];
+  if (bloco1.length) out.push(monta('PROGRAMAÇÃO CIRÚRGICA ' + dataTitulo + ' (NIR \u2013 HBSM)', bloco1));
+  if (bloco2.length) out.push(monta('PROGRAMAÇÃO BLUE TOWER ' + dataTitulo + ' (NIR \u2013 HBSM)', bloco2));
+  return out;
+}
+function mapaParaTSV(blocos) {
+  var out = [];
+  blocos.forEach(function (b) {
+    out.push(b.titulo);
+    out.push(CAB_MAPA.join('\t'));
+    b.linhas.forEach(function (l) { out.push(l.cells.map(function (x) { return String(x).replace(/[\t\r\n]+/g, ' '); }).join('\t')); });
+  });
+  return out.join('\n');
+}
+function decodificar(buf) {
+  var u = new Uint8Array(buf), t;
+  if (u[0] === 0xFF && u[1] === 0xFE) return new TextDecoder('utf-16le').decode(buf).replace(/^﻿/, '');
+  t = new TextDecoder('utf-8').decode(buf);
+  if (t.indexOf(String.fromCharCode(0xFFFD)) >= 0) t = new TextDecoder('windows-1252').decode(buf);
+  return t.replace(/^﻿/, '');
+}
+if (typeof module !== 'undefined') module.exports = { procExterno: procExterno, REGRAS_EXTERNO: REGRAS_EXTERNO, montarMapa: montarMapa, mapaParaTSV: mapaParaTSV, blocoDoCentro: blocoDoCentro, detectarOrdem: detectarOrdem, parseExport: parseExport, paraTSV: paraTSV, ordenar: ordenar, linhaSheets: linhaSheets, decodificar: decodificar };
+
+</script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var estado = { rows: [], centros: [], marcados: {}, aba: 'mapa' };
+  function hojeISO() { var d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+  function fmtBR(iso) { var p = (iso || hojeISO()).split('-'); return p[2] + '/' + p[1] + '/' + p[0]; }
+
+  function exemploFicticio() {
+    function banda(id, nome, corpo, tc, td) {
+      return 'Centro Cirúrgico :;' + id + ';' + nome + ';Data / Hora;Aviso Cir.;Paciente;Sala;Médico;Convênio;Cirurgia;Visto;' + corpo +
+        ';Total de Cirurgias do Centro Cirúrgico:;' + tc + ';Total de Cirurgias do Dia:;' + td + ';';
+    }
+    var C = 'CENTRO CIRURGICO EXEMPLO';
+    return [
+      banda(5, C, '10/12/2026;07:30;100001;PACIENTE EXEMPLO UM;SALA 01;MEDICO EXEMPLO A;MATERIAL DE EXEMPLO: CAIXA DE VIDEO;HUMANA SAUDE;HERNIORRAFIA INGUINAL - UNILATERAL;Observação :', 3, 3),
+      banda(5, C, 'HUMANA SAUDE;HERNIORRAFIA INGUINAL - UNILATERAL', 3, 3),
+      banda(5, C, '10/12/2026;09:00;100002;PACIENTE EXEMPLO DOIS;SALA 02;MEDICO EXEMPLO B;;UNIMED REGIONAL MARINGA;ARTROSCOPIA DO JOELHO PARA CIRURGIA;UNIMED REGIONAL MARINGA;RECONSTRUCAO DO LIGAMENTO CRUZADO ANTERIOR;Observação :', 3, 3),
+      banda(5, C, 'UNIMED REGIONAL MARINGA;RECONSTRUCAO DO LIGAMENTO CRUZADO ANTERIOR', 3, 3),
+      banda(5, C, 'UNIMED REGIONAL MARINGA;ARTROSCOPIA DO JOELHO PARA CIRURGIA', 3, 3),
+      banda(5, C, '10/12/2026;10:30;100003;PACIENTE EXEMPLO TRES;SALA 01;MEDICO EXEMPLO A;VAGA DE UTI (EXEMPLO);PARTICULAR;COLECISTECTOMIA POR VIDEOLAPAROSCOPIA;Observação :', 3, 3),
+      banda(5, C, 'PARTICULAR;COLECISTECTOMIA POR VIDEOLAPAROSCOPIA', 3, 3)
+    ].join('\r\n');
+  }
+
+  function carregar(texto, nome) {
+    var r = parseExport(texto);
+    if (!r.rows.length) {
+      mostrarErro('Não encontrei cirurgias em "' + nome + '". Confira se é o arquivo exportado do relatório de cirurgias à realizar.');
+      return;
+    }
+    estado.rows = r.rows; estado.centros = r.centros; estado.avisos = r.avisos; estado.totalDia = r.totalDia; estado.nome = nome;
+    estado.marcados = {};
+    r.centros.forEach(function (c) { estado.marcados[c.id] = true; });
+    $('vazio').hidden = true; $('resultado').hidden = false;
+    montarControles(); desenhar(); montarMulti(); desenharMapa();
+  }
+
+  function mostrarErro(msg) {
+    $('resultado').hidden = false; $('vazio').hidden = true;
+    $('status').innerHTML = ''; var p = document.createElement('span'); p.className = 'pill warn'; p.textContent = msg; $('status').appendChild(p);
+    $('avisos').hidden = true; $('tabela').innerHTML = ''; $('centros').innerHTML = '';
+    $('copiar').disabled = true; $('mapaTab').innerHTML = ''; $('copiarM').disabled = true; $('multi').hidden = true;
+  }
+
+  function montarControles() {
+    var box = $('centros'); box.innerHTML = '';
+    estado.centros.forEach(function (c) {
+      var l = document.createElement('label'), i = document.createElement('input');
+      i.type = 'checkbox'; i.checked = true; i.id = 'c' + c.id;
+      i.addEventListener('change', function () { estado.marcados[c.id] = i.checked; desenhar(); });
+      l.appendChild(i); l.appendChild(document.createTextNode(c.nome + ' (' + c.qtd + ')'));
+      box.appendChild(l);
+    });
+    $('copiar').disabled = false;
+  }
+
+  function visiveis() {
+    var sel = estado.rows.filter(function (r) { return estado.marcados[r.centro]; });
+    return ordenar(sel, $('ordem').value);
+  }
+
+  function td(txt, cls) { var t = document.createElement('td'); if (cls) t.className = cls; if (txt !== undefined) t.textContent = txt; return t; }
+
+  function desenhar() {
+    // faixa de situação
+    var st = $('status'); st.innerHTML = '';
+    var ok = !estado.avisos.length;
+    var pill = document.createElement('span'); pill.className = 'pill ' + (ok ? 'ok' : 'warn');
+    pill.textContent = ok ? 'Confere com os totais do relatório' : 'Conferir antes de usar';
+    st.appendChild(pill);
+    var datas = {}; estado.rows.forEach(function (r) { datas[r.data] = 1; });
+    if (!estado.rows.some(function (r) { return r.temObs; })) {
+      var pi = document.createElement('span'); pi.className = 'pill warn'; pi.textContent = 'Sem observações: este arquivo foi exportado sem o campo Observação. Exporte de novo pelo relatório que mostra "Observação :".'; st.appendChild(pi);
+    }
+    var m = document.createElement('span'); m.className = 'meta';
+    m.textContent = estado.rows.length + ' pacientes lidos de ' + estado.nome + ' · ' + Object.keys(datas).join(', ');
+    m.textContent += ' · ordem do arquivo: por ' + detectarOrdem(estado.rows);
+    st.appendChild(m);
+    var av = $('avisos'); av.innerHTML = '';
+    estado.avisos.forEach(function (a) { var li = document.createElement('li'); li.textContent = a; av.appendChild(li); });
+    av.hidden = !estado.avisos.length;
+
+    var rows = visiveis();
+    $('copiar').textContent = 'Copiar ' + rows.length + (rows.length === 1 ? ' linha' : ' linhas') + ' para o Sheets';
+    $('copiar').disabled = !rows.length;
+    $('feedback').textContent = ''; $('manual').hidden = true;
+
+    var t = $('tabela'); t.innerHTML = '';
+    var head = document.createElement('thead'), hr = document.createElement('tr');
+    [['Nº', 1], ['Centro', 1], ['Data do procedimento'], ['Horário da internação', 1], ['Horário do procedimento'], ['Paciente'], ['Convênio'], ['Plano', 1], ['Médico'], ['Procedimento'], ['Leito reservado', 1], ['Observação']].forEach(function (h) {
+      var th = document.createElement('th'); th.textContent = h[0]; if (h[1]) th.className = 'fill'; hr.appendChild(th);
+    });
+    head.appendChild(hr); t.appendChild(head);
+    var body = document.createElement('tbody');
+    var curto = $('curto').checked;
+    rows.forEach(function (r) {
+      var tr = document.createElement('tr');
+      tr.appendChild(td(String(r.seq), 'centro num'));
+      tr.appendChild(td(r.centroNome.replace('CENTRO CIRURGICO ', ''), 'centro'));
+      tr.appendChild(td(r.data, 'num'));
+      tr.appendChild(td('', 'fill'));
+      tr.appendChild(td(r.hora, 'num'));
+      tr.appendChild(td(r.paciente, 'nw'));
+      var tc = td(textoConv(r, curto), 'nw'); tc.dataset.conv = '1'; tr.appendChild(tc);
+      tr.appendChild(td('', 'fill'));
+      tr.appendChild(td(r.medico, 'nw'));
+      var tp = td('', 'proc');
+      if (r.procs.length > 1) {
+        var n = document.createElement('span'); n.className = 'nproc'; n.textContent = r.procs.length + ' cirurgias'; tp.appendChild(n);
+        var s = document.createElement('select'); s.className = 'sel'; s.setAttribute('aria-label', 'Procedimento de ' + r.paciente);
+        r.procs.forEach(function (p, i) { var o = document.createElement('option'); o.value = i; o.textContent = (i + 1) + '. ' + p.cir; s.appendChild(o); });
+        var oa = document.createElement('option'); oa.value = 'todos'; oa.textContent = 'Todas, separadas por +'; s.appendChild(oa);
+        s.value = String(r.sel);
+        s.addEventListener('change', function () { r.sel = s.value === 'todos' ? 'todos' : parseInt(s.value, 10); tc.textContent = textoConv(r, $('curto').checked); $('feedback').textContent = ''; });
+        tp.appendChild(s);
+      } else {
+        tp.appendChild(document.createTextNode(textoProc(r)));
+      }
+      tr.appendChild(tp);
+      tr.appendChild(td('', 'fill'));
+      tr.appendChild(td(r.obs || '', 'obs'));
+      body.appendChild(tr);
+    });
+    t.appendChild(body);
+  }
+
+
+  function trocarAba(a) {
+    estado.aba = a;
+    $('painelMapa').hidden = a !== 'mapa'; $('painelLinhas').hidden = a !== 'linhas';
+    $('tabMapa').setAttribute('aria-selected', String(a === 'mapa')); $('tabLinhas').setAttribute('aria-selected', String(a === 'linhas'));
+  }
+
+  var LARG = [44, 92, 92, 92, 260, 100, 72, 240, 340, 100, 330];
+  var CENTRADA = { 0: 1, 1: 1, 2: 1, 3: 1, 5: 1, 6: 1, 9: 1 };
+  function regrasAtuais() { return $('regrasExt').value.split('\n').map(function (s) { return s.trim(); }).filter(Boolean); }
+  function desenharMapa() {
+    var blocos = montarMapa(estado.rows, fmtBR($('dataTitulo').value), $('curtoM').checked, regrasAtuais());
+    var amarelo = $('hdAm').checked, soma = LARG.reduce(function (a, b) { return a + b; }, 0), total = 0;
+    var t = $('mapaTab'); t.innerHTML = '';
+    t.setAttribute('style', 'border-collapse:collapse;table-layout:fixed;width:' + soma + 'px;font-family:Arial,Helvetica,sans-serif;font-size:12px;color:#000000;background:#ffffff');
+    var cg = document.createElement('colgroup');
+    LARG.forEach(function (w) { var c = document.createElement('col'); c.setAttribute('style', 'width:' + w + 'px'); c.setAttribute('width', w); cg.appendChild(c); });
+    t.appendChild(cg);
+    var tb = document.createElement('tbody');
+    blocos.forEach(function (b) {
+      var tr = document.createElement('tr'), c = document.createElement('td');
+      c.colSpan = 11; c.textContent = b.titulo;
+      c.setAttribute('style', 'background-color:#002a87;color:#ffffff;font-weight:bold;text-align:center;padding:5px 4px;border:1px solid #002a87;font-family:Arial,Helvetica,sans-serif;font-size:12px');
+      tr.appendChild(c); tb.appendChild(tr);
+      var th = document.createElement('tr');
+      CAB_MAPA.forEach(function (h) {
+        var d = document.createElement('td'); d.textContent = h;
+        d.setAttribute('style', 'background-color:#568aff;color:#ffffff;font-weight:bold;text-align:center;vertical-align:middle;padding:6px 4px;border:1px solid #ffffff;font-family:Arial,Helvetica,sans-serif;font-size:11px');
+        th.appendChild(d);
+      });
+      tb.appendChild(th);
+      b.linhas.forEach(function (l) {
+        var r = document.createElement('tr'), bg = l.ext ? '#3d85c6' : ((amarelo && l.hd) ? '#ffff00' : '#ffffff');
+        l.cells.forEach(function (x, i) {
+          var d = document.createElement('td'); d.textContent = x;
+          d.setAttribute('style', 'background-color:' + bg + ';color:#000000;font-weight:normal;text-align:' + (CENTRADA[i] ? 'center' : 'left') + ';vertical-align:middle;padding:3px 5px;border:1px solid #cccccc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-family:Arial,Helvetica,sans-serif;font-size:12px');
+          r.appendChild(d);
+        });
+        tb.appendChild(r); total++;
+      });
+    });
+    t.appendChild(tb);
+    $('copiarM').textContent = 'Copiar mapa (' + total + (total === 1 ? ' cirurgia)' : ' cirurgias)');
+    $('copiarM').disabled = !total;
+    $('feedbackM').textContent = ''; $('manualM').hidden = true;
+  }
+
+  function montarMulti() {      // escolha do procedimento dos pacientes com várias cirurgias
+    var lista = $('multiLista'); lista.innerHTML = '';
+    var multi = estado.rows.filter(function (r) { return r.procs.length > 1; });
+    $('multi').hidden = !multi.length;
+    $('multiTitulo').textContent = 'Pacientes com mais de uma cirurgia (' + multi.length + '): escolha qual aparece no mapa';
+    multi.forEach(function (r) {
+      var box = document.createElement('label'); box.className = 'item';
+      var nome = document.createElement('span'); nome.textContent = r.hora + ' · ' + r.paciente + ' · ' + r.procs.length + ' cirurgias';
+      var s = document.createElement('select'); s.className = 'sel';
+      r.procs.forEach(function (p, i) { var o = document.createElement('option'); o.value = i; o.textContent = (i + 1) + '. ' + p.cir; s.appendChild(o); });
+      var oa = document.createElement('option'); oa.value = 'todos'; oa.textContent = 'Todas, separadas por +'; s.appendChild(oa);
+      s.value = String(r.sel);
+      s.addEventListener('change', function () { r.sel = s.value === 'todos' ? 'todos' : parseInt(s.value, 10); desenharMapa(); desenhar(); });
+      box.appendChild(nome); box.appendChild(s); lista.appendChild(box);
+    });
+  }
+
+  function copiarMapa() {
+    var fb = $('feedbackM'), man = $('manualM'), tab = $('mapaTab');
+    var sel = window.getSelection(), rg = document.createRange(), ok = false;
+    try { rg.selectNode(tab); sel.removeAllRanges(); sel.addRange(rg); ok = document.execCommand('copy'); } catch (e) { ok = false; }
+    sel.removeAllRanges();
+    if (ok) { fb.textContent = 'Copiado. Cole na célula A1 do Sheets (Ctrl+V).'; man.hidden = true; return; }
+    var texto = mapaParaTSV(montarMapa(estado.rows, fmtBR($('dataTitulo').value), $('curtoM').checked, regrasAtuais()));
+    man.hidden = false; man.value = texto; man.focus(); man.select();
+    fb.textContent = 'Não consegui copiar com as cores. Copie o texto abaixo (Ctrl+C): ele vem sem formatação.';
+  }
+
+  function copiar() {
+    var texto = paraTSV(visiveis(), $('curto').checked, $('cab').checked);
+    var fb = $('feedback'), man = $('manual');
+    function feito() { fb.textContent = 'Copiado. Agora é só colar no Sheets (Ctrl+V).'; man.hidden = true; }
+    function manual() {
+      man.hidden = false; man.value = texto; man.focus(); man.select();
+      var ok = false; try { ok = document.execCommand('copy'); } catch (e) {}
+      if (ok) { feito(); } else { fb.textContent = 'Não consegui copiar sozinho. Selecione o texto abaixo e copie com Ctrl+C.'; }
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(texto).then(feito, manual);
+    } else { manual(); }
+  }
+
+  function lerArquivo(file) {
+    if (!file) return;
+    file.arrayBuffer().then(function (buf) { carregar(decodificar(buf), file.name); },
+      function () { mostrarErro('Não consegui abrir o arquivo. Tente enviá-lo de novo.'); });
+  }
+
+  var drop = $('drop');
+  $('file').addEventListener('change', function (e) { lerArquivo(e.target.files[0]); e.target.value = ''; });
+  ['dragenter', 'dragover'].forEach(function (ev) { drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.add('over'); }); });
+  ['dragleave', 'drop'].forEach(function (ev) { drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.remove('over'); }); });
+  drop.addEventListener('drop', function (e) { lerArquivo(e.dataTransfer.files[0]); });
+  $('exemplo').addEventListener('click', function () { carregar(exemploFicticio(), 'exemplo fictício'); });
+  $('ordem').addEventListener('change', desenhar);
+  $('curto').addEventListener('change', desenhar);
+  $('cab').addEventListener('change', function () { $('feedback').textContent = ''; });
+  $('copiar').addEventListener('click', copiar);
+  $('tabMapa').addEventListener('click', function () { trocarAba('mapa'); });
+  $('tabLinhas').addEventListener('click', function () { trocarAba('linhas'); });
+  $('dataTitulo').value = hojeISO();
+  $('dataTitulo').addEventListener('change', function () { if (!$('dataTitulo').value) $('dataTitulo').value = hojeISO(); desenharMapa(); });
+  $('regrasExt').value = REGRAS_EXTERNO.join('\n');
+  $('regrasExt').addEventListener('input', desenharMapa);
+  $('curtoM').addEventListener('change', desenharMapa);
+  $('hdAm').addEventListener('change', desenharMapa);
+  $('copiarM').addEventListener('click', copiarMapa);
+})();
+</script>
+</body>
+</html>
